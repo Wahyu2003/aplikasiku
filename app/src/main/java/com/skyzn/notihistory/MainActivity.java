@@ -61,7 +61,11 @@ public final class MainActivity extends Activity {
     }
     private boolean allowed(){
         NotificationManager nm=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
-        return nm.isNotificationListenerAccessGranted(new ComponentName(this,HistoryListener.class));
+        ComponentName component=new ComponentName(this,HistoryListener.class);
+        if(Build.VERSION.SDK_INT>=27)return nm.isNotificationListenerAccessGranted(component);
+        String enabled=Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");
+        if(enabled!=null)for(String s:enabled.split(":"))if(component.equals(ComponentName.unflattenFromString(s)))return true;
+        return false;
     }
     private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
     private TextView text(String s,int size,int color,boolean bold){
