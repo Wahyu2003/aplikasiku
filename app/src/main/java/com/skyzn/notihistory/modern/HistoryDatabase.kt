@@ -12,8 +12,8 @@ data class Record(@PrimaryKey(autoGenerate=true) val id:Long=0,val pkg:String,va
 data class Picture(@PrimaryKey val recordId:Long,val jpeg:ByteArray)
 data class AppGroup(val pkg:String,val label:String,val total:Int,val posted:Long,val captured:Long)
 @Dao interface HistoryDao {
-    @Query("SELECT * FROM history WHERE (:pkg IS NULL OR pkg=:pkg) AND (:favorites=0 OR favorite=1) AND captured>=:since AND captured<:until AND (:q='' OR instr(lower(title),lower(:q))>0 OR instr(lower(body),lower(:q))>0 OR instr(lower(label),lower(:q))>0) ORDER BY captured DESC,id DESC LIMIT :limit")
-    fun records(pkg:String?,favorites:Boolean,since:Long,until:Long,q:String,limit:Int):Flow<List<Record>>
+    @Query("SELECT * FROM history WHERE (:pkg IS NULL OR pkg=:pkg) AND (:favorites=0 OR favorite=1) AND captured>=:since AND captured<:until AND (:q='' OR instr(lower(title),lower(:q))>0 OR instr(lower(body),lower(:q))>0 OR instr(lower(label),lower(:q))>0) ORDER BY captured DESC,id DESC LIMIT :limit OFFSET :offset")
+    fun records(pkg:String?,favorites:Boolean,since:Long,until:Long,q:String,limit:Int,offset:Int=0):Flow<List<Record>>
     @Query("SELECT h.pkg,h.label,g.total,h.posted,h.captured FROM (SELECT pkg,COUNT(*) AS total FROM history GROUP BY pkg) g JOIN history h ON h.id=(SELECT id FROM history WHERE pkg=g.pkg ORDER BY captured DESC,id DESC LIMIT 1) ORDER BY h.captured DESC,h.id DESC")
     fun groups():Flow<List<AppGroup>>
     @Query("SELECT * FROM history WHERE id=:id") fun detail(id:Long):Flow<Record?>
