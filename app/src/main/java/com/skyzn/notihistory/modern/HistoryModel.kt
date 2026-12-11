@@ -22,24 +22,24 @@ class HistoryModel(app:Application):AndroidViewModel(app){
     val notice=MutableStateFlow<String?>(null)
     val groups=dao.groups().stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyList())
     @OptIn(ExperimentalCoroutinesApi::class)
-    val records=filter.flatMapLatest{dao.records(it.pkg,it.favorites,it.since,it.until,it.q,it.limit)}.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyList())
+    val records=filter.flatMapLatest{f->dao.records(f.pkg,f.favorites,f.since,f.until,f.q,f.limit).map{f to it}}.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),Filter() to emptyList<Record>())
     @OptIn(ExperimentalCoroutinesApi::class)
     val detail=selected.flatMapLatest{if(it==null)flowOf(null) else dao.detail(it)}.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),null)
     @OptIn(ExperimentalCoroutinesApi::class)
     val picture=selected.flatMapLatest{if(it==null)flowOf(null) else dao.pictureFor(it).map{bytes->it to bytes}}.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),null)
-    fun change(f:Filter){filter.value=f}
+    fun change(f:Filter){filter.value=f.copy(limit=f.limit.coerceIn(100,1000))}
     private fun job(block:suspend ()->Unit){viewModelScope.launch{
         try{block()}catch(e:CancellationException){throw e}catch(_:Exception){notice.value="Operasi gagal. Data tidak dapat diproses."}
     }}
     fun favorite(r:Record)=job{dao.favorite(r.id,!r.favorite)}
     fun delete(id:Long)=job{dao.delete(id);OriginalLinks.remove(id);selected.value=null}
-    fun clear(pkg:String?)=job{dao.clear(pkg);OriginalLinks.clear(pkg);selected.value=null}
-    fun paused(v:Boolean)=job{store.set(SettingsStore.PAUSED,v);if(v)OriginalLinks.clear()}
-    fun block(pkg:String,v:Boolean)=job{store.block(pkg,v);if(v)OriginalLinks.clear(pkg)}
+    fun clear(pkg:String?)=job{CaptureGate.mutate{dao.clear(pkg);OriginalLinks.clear(pkg)};selected.value=null}
+    fun paused(v:Boolean)=job{CaptureGate.mutate{store.set(SettingsStore.PAUSED,v);if(v)OriginalLinks.clear()}}
+    fun block(pkg:String,v:Boolean)=job{CaptureGate.mutate{store.block(pkg,v);if(v)OriginalLinks.clear(pkg)}}
     fun days(v:Int)=job{store.set(SettingsStore.DAYS,v);if(v>0)dao.prune(System.currentTimeMillis()-v*86400000L)}
     fun theme(v:String)=job{store.set(SettingsStore.THEME,v)}
     fun lock(v:Boolean)=job{store.set(SettingsStore.LOCKED,v)}
-    fun ongoing(v:Boolean)=job{store.set(SettingsStore.ONGOING,v)}
+    fun ongoing(v:Boolean)=job{CaptureGate.mutate{store.set(SettingsStore.ONGOING,v)}}
     fun export(uri:Uri)=job{
         withContext(Dispatchers.IO){
             val output=java.io.ByteArrayOutputStream()
