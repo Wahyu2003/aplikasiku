@@ -10,7 +10,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 
 object ListenerStatus{val connected=MutableStateFlow(false)}
-class ModernListener:NotificationListenerService(){
+open class ModernListener:NotificationListenerService(){
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private data class Event(val key:String,val pkg:String,val title:String,val body:String,val time:Long,val ongoing:Boolean,val action:PendingIntent?,val fresh:Boolean)
     private val queue=Channel<Event>(Channel.UNLIMITED)
@@ -28,7 +28,7 @@ class ModernListener:NotificationListenerService(){
     }
     override fun onListenerDisconnected(){
         ListenerStatus.connected.value=false;OriginalLinks.clear()
-        runCatching{requestRebind(android.content.ComponentName(this,ModernListener::class.java))}
+        runCatching{requestRebind(android.content.ComponentName(this,javaClass))}
         super.onListenerDisconnected()
     }
     override fun onNotificationPosted(sbn:StatusBarNotification){capture(sbn,true)}
@@ -40,8 +40,8 @@ class ModernListener:NotificationListenerService(){
         val title=e.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().take(4096)
         val plain=e.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty().ifEmpty{e.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()}
         val messages=if(Build.VERSION.SDK_INT>=24)runCatching{
-            Notification.MessagingStyle.Message.getMessagesFromBundleArray(e.getParcelableArray(Notification.EXTRA_MESSAGES)).joinToString("\n"){m->
-                val sender=if(Build.VERSION.SDK_INT>=28)m.senderPerson?.name else m.sender
+            androidx.core.app.NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)?.messages.orEmpty().joinToString("\n"){m->
+                val sender=m.person?.name
                 listOfNotNull(sender?.toString(),m.text?.toString()).joinToString(": ")
             }
         }.getOrDefault("") else ""
