@@ -113,6 +113,7 @@ class ModernActivity:FragmentActivity(){
         val installed=remember{runCatching{packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0).associate{it.activityInfo.packageName to it.loadLabel(packageManager).toString()}.filterKeys{it!=packageName}}.getOrDefault(emptyMap())}
         val result by vm.records.collectAsStateWithLifecycle()
         val records=if(result.first==f)result.second else emptyList()
+        val visibleRecords=records.take(f.limit)
         val selected by vm.selected.collectAsStateWithLifecycle()
         val detail by vm.detail.collectAsStateWithLifecycle()
         val picture by vm.picture.collectAsStateWithLifecycle()
@@ -161,7 +162,7 @@ class ModernActivity:FragmentActivity(){
                     item{Toggle("Jeda pencatatan",p.paused,vm::paused);Toggle("Catat notifikasi ongoing",p.ongoing,vm::ongoing)}
                     item{Text("Aplikasi yang dikecualikan",style=MaterialTheme.typography.titleMedium);Text("Pilih aplikasi yang terpasang atau sudah tercatat, atau masukkan nama paket.");var manual by rememberSaveable{mutableStateOf("")};OutlinedTextField(manual,{manual=it},label={Text("Nama paket")},singleLine=true);TextButton(onClick={if(manual.isNotBlank()){vm.block(manual.trim(),true);manual=""}}){Text("Kecualikan")}}
                     items((groups.map{it.pkg}+p.blocked+installed.keys).distinct().sortedBy{pkg->installed[pkg]?:groups.find{it.pkg==pkg}?.label?:pkg},key={it}){pkg->Toggle(installed[pkg]?:groups.find{it.pkg==pkg}?.label?:pkg,pkg in p.blocked){vm.block(pkg,it)}}
-                    item{HorizontalDivider();Text("Retensi otomatis (favorit dipertahankan)");Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(0,7,30,90).forEach{days->FilterChip(p.days==days,{vm.days(days)},{Text(if(days==0)"Selamanya" else "$days h")})}}}
+                    item{HorizontalDivider();Text("Retensi otomatis (favorit dipertahankan)");Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(0,7,30,90).forEach{days->FilterChip(p.days==days,{vm.days(days)},{Text(if(days==0)"Selamanya" else "$days hari")})}}}
                     item{Text("Tema");Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("system" to "Sistem","light" to "Terang","dark" to "Gelap").forEach{(key,label)->FilterChip(p.theme==key,{vm.theme(key)},{Text(label)})}}}
                     item{Toggle("Kunci biometrik / PIN",p.locked){v->authenticate{unlocked=true;vm.lock(v)}};Text("Tampilan dilindungi dari tangkapan layar. Cadangan teks tidak dienkripsi; gambar tidak disertakan.",style=MaterialTheme.typography.bodySmall)}
                     item{OutlinedButton(onClick={confirm="Ekspor teks pribadi tanpa enkripsi?" to {exportFile.launch("riwayat-notifikasi.json")}}){Text("Ekspor JSON")};OutlinedButton(onClick={confirm="Impor menambahkan salinan baru; duplikasi mungkin terjadi. Lanjutkan?" to {importFile.launch(arrayOf("application/json","text/plain"))}}){Text("Impor JSON")}}
@@ -191,16 +192,21 @@ class ModernActivity:FragmentActivity(){
                             FilterChip(f.favorites,{vm.change(f.copy(favorites=!f.favorites,limit=100))},{Text("Favorit")})
                             FilterChip(f.since==dayStart(-6),{vm.change(f.copy(since=dayStart(-6),until=dayStart(1),limit=100))},{Text("7 hari")})
                         }
-                        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(vertical=8.dp)){
+                        val listState=rememberLazyListState()
+                        LaunchedEffect(f){listState.scrollToItem(0)}
+                        LazyColumn(state=listState,verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(vertical=8.dp)){
                             if(records.isEmpty())item{Text("Tidak ada riwayat yang cocok.")}
-                            items(records,key={it.id}){r->ElevatedCard(onClick={vm.selected.value=r.id},modifier=Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                            items(visibleRecords,key={it.id}){r->ElevatedCard(onClick={vm.selected.value=r.id},modifier=Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                                 Row(verticalAlignment=Alignment.CenterVertically){AppIcon(r.pkg);Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)){Text(r.label,style=MaterialTheme.typography.labelLarge);Text(fmt(r.posted),style=MaterialTheme.typography.bodySmall)};TextButton(onClick={vm.favorite(r)}){Text(if(r.favorite)"★" else "☆")}}
                                 Text(r.title.ifBlank{"Notifikasi"},style=MaterialTheme.typography.titleMedium)
                                 Text(r.body.ifBlank{"Isi tidak tersedia"},maxLines=3,overflow=TextOverflow.Ellipsis)
                                 if(permission&&r.id in links)TextButton(onClick={openOriginal(r.id)}){Text("Buka tujuan asli ↗")}
                             }}}
-                            if(records.size>=f.limit && f.limit<1000)item{OutlinedButton(onClick={vm.change(f.copy(limit=f.limit+100))}){Text("Muat lebih banyak")}}
-                            if(records.size>=1000)item{Text("Gunakan pencarian atau filter tanggal untuk riwayat lebih lama.")}
+                            item{Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+                                TextButton(onClick={vm.page(-1)},enabled=f.offset>0){Text("‹ Sebelumnya")}
+                                Text("Hal. ${f.offset/f.limit+1}")
+                                TextButton(onClick={vm.page(1)},enabled=records.size>f.limit){Text("Berikutnya ›")}
+                            }}
                             if(f.pkg!=null)item{TextButton(onClick={confirm="Hapus semua riwayat aplikasi ini?" to {vm.clear(f.pkg)}}){Text("Hapus riwayat aplikasi")}}
                         }
                     }
