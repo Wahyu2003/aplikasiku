@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Filter(val pkg:String?=null,val q:String="",val since:Long=0,val until:Long=Long.MAX_VALUE,val favorites:Boolean=false,val limit:Int=100)
+data class Filter(val pkg:String?=null,val q:String="",val since:Long=0,val until:Long=Long.MAX_VALUE,val favorites:Boolean=false,val limit:Int=100,val offset:Int=0)
 class HistoryModel(app:Application):AndroidViewModel(app){
     private val db=HistoryDatabase.get(app)
     private val dao=db.history()
@@ -22,12 +22,13 @@ class HistoryModel(app:Application):AndroidViewModel(app){
     val notice=MutableStateFlow<String?>(null)
     val groups=dao.groups().stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyList())
     @OptIn(ExperimentalCoroutinesApi::class)
-    val records=filter.flatMapLatest{f->dao.records(f.pkg,f.favorites,f.since,f.until,f.q,f.limit).map{f to it}}.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),Filter() to emptyList<Record>())
+    val records=filter.flatMapLatest{f->dao.records(f.pkg,f.favorites,f.since,f.until,f.q,f.limit+1,f.offset).map{f to it}}.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),Filter() to emptyList<Record>())
     @OptIn(ExperimentalCoroutinesApi::class)
     val detail=selected.flatMapLatest{if(it==null)flowOf(null) else dao.detail(it)}.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),null)
     @OptIn(ExperimentalCoroutinesApi::class)
     val picture=selected.flatMapLatest{if(it==null)flowOf(null) else dao.pictureFor(it).map{bytes->it to bytes}}.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),null)
-    fun change(f:Filter){filter.value=f.copy(limit=f.limit.coerceIn(100,1000))}
+    fun change(f:Filter){filter.value=f.copy(limit=100,offset=0)}
+    fun page(delta:Int){filter.value=filter.value.let{it.copy(offset=(it.offset+delta*it.limit).coerceAtLeast(0))}}
     private fun job(block:suspend ()->Unit){viewModelScope.launch{
         try{block()}catch(e:CancellationException){throw e}catch(_:Exception){notice.value="Operasi gagal. Data tidak dapat diproses."}
     }}
