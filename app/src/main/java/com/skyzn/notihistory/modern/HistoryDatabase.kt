@@ -26,7 +26,7 @@ data class AppGroup(val pkg:String,val label:String,val total:Int,val posted:Lon
     @Query("DELETE FROM history WHERE id=:id") suspend fun delete(id:Long)
     @Query("DELETE FROM history WHERE (:pkg IS NULL OR pkg=:pkg)") suspend fun clear(pkg:String?)
     @Query("DELETE FROM history WHERE posted<:cutoff AND favorite=0") suspend fun prune(cutoff:Long)
-    @Query("SELECT * FROM history ORDER BY id ASC LIMIT 50001") suspend fun exportRecords():List<Record>
+    @Query("SELECT * FROM history WHERE id>:afterId ORDER BY id ASC LIMIT :limit") suspend fun exportBatch(afterId:Long,limit:Int):List<Record>
 }
 @Database(entities=[Record::class,Picture::class],version=2,exportSchema=false)
 abstract class HistoryDatabase:RoomDatabase(){
