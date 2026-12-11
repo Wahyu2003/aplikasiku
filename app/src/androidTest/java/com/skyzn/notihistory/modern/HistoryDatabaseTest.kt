@@ -43,6 +43,8 @@ class HistoryDatabaseTest{
             assertEquals(listOf(update,b,a),dao.records(null,false,0,Long.MAX_VALUE,"",100).first().map{it.id})
             assertEquals(listOf(update),dao.records("app.a",false,0,Long.MAX_VALUE,"hello",100).first().map{it.id})
             assertEquals(listOf(b),dao.records(null,false,200,201,"",100).first().map{it.id})
+            assertEquals(listOf(update),dao.records(null,false,300,301,"",100).first().map{it.id})
+            assertEquals(listOf(b),dao.records(null,false,0,Long.MAX_VALUE,"",1,1).first().map{it.id})
             dao.favorite(update,true);dao.prune(500)
             assertEquals(listOf(update),dao.records(null,true,0,Long.MAX_VALUE,"",100).first().map{it.id})
             dao.picture(Picture(update,byteArrayOf(1,2,3)))
