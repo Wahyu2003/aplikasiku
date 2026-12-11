@@ -96,6 +96,13 @@ class ModernActivity:FragmentActivity(){
         (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip);vm.notice.value="Isi disalin."
     }
     private fun dayStart(offset:Int):Long=Calendar.getInstance().apply{set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0);add(Calendar.DAY_OF_YEAR,offset)}.timeInMillis
+    private fun pickDate(chosen:(Long,Long)->Unit){
+        val now=Calendar.getInstance()
+        android.app.DatePickerDialog(this,{_,year,month,day->
+            val c=Calendar.getInstance().apply{clear();set(year,month,day)}
+            val start=c.timeInMillis;c.add(Calendar.DAY_OF_YEAR,1);chosen(start,c.timeInMillis)
+        },now.get(Calendar.YEAR),now.get(Calendar.MONTH),now.get(Calendar.DAY_OF_MONTH)).show()
+    }
     private fun fmt(time:Long)=DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(time))
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable private fun Screen(p:Preferences){
@@ -135,7 +142,7 @@ class ModernActivity:FragmentActivity(){
                             HorizontalDivider()
                             Text(r.title.ifBlank{"Notifikasi"},style=MaterialTheme.typography.headlineSmall)
                             androidx.compose.foundation.text.selection.SelectionContainer{Text(r.body.ifBlank{"Isi tidak tersedia."})}
-                            val bitmap=remember(picture,r.id){picture?.let{android.graphics.BitmapFactory.decodeByteArray(it,0,it.size)}}
+                            val bitmap=remember(picture,r.id){picture?.takeIf{it.first==r.id}?.second?.let{android.graphics.BitmapFactory.decodeByteArray(it,0,it.size)}}
                             bitmap?.let{Image(it.asImageBitmap(),contentDescription="Pratinjau gambar notifikasi",modifier=Modifier.fillMaxWidth())}
                         }}
                         if(permission&&r.id in links)Button(onClick={openOriginal(r.id)},modifier=Modifier.fillMaxWidth()){Text("Buka tujuan asli ↗")}
@@ -175,11 +182,12 @@ class ModernActivity:FragmentActivity(){
                         }
                     }else{
                         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                            FilterChip(f.since==0L,{vm.change(f.copy(since=0,limit=100))},{Text("Semua")})
-                            FilterChip(f.since==dayStart(0),{vm.change(f.copy(since=dayStart(0),limit=100))},{Text("Hari ini")})
-                            FilterChip(f.since==dayStart(-1),{vm.change(f.copy(since=dayStart(-1),limit=100))},{Text("Sejak kemarin")})
+                            FilterChip(f.since==0L,{vm.change(f.copy(since=0,until=Long.MAX_VALUE,limit=100))},{Text("Semua")})
+                            FilterChip(f.since==dayStart(0),{vm.change(f.copy(since=dayStart(0),until=dayStart(1),limit=100))},{Text("Hari ini")})
+                            FilterChip(f.since==dayStart(-1),{vm.change(f.copy(since=dayStart(-1),until=dayStart(0),limit=100))},{Text("Kemarin")})
+                            FilterChip(false,{pickDate{start,end->vm.change(f.copy(since=start,until=end,limit=100))}},{Text("Pilih tanggal")})
                             FilterChip(f.favorites,{vm.change(f.copy(favorites=!f.favorites,limit=100))},{Text("Favorit")})
-                            FilterChip(f.since==dayStart(-7),{vm.change(f.copy(since=dayStart(-7),limit=100))},{Text("7 hari")})
+                            FilterChip(f.since==dayStart(-6),{vm.change(f.copy(since=dayStart(-6),until=dayStart(1),limit=100))},{Text("7 hari")})
                         }
                         LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(vertical=8.dp)){
                             if(records.isEmpty())item{Text("Tidak ada riwayat yang cocok.")}
