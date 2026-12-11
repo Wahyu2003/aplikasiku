@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName="history",indices=[Index(value=["pkg","id"]),Index(value=["nkey","id"])])
 data class Record(@PrimaryKey(autoGenerate=true) val id:Long=0,val pkg:String,val label:String,val nkey:String,val title:String,val body:String,val posted:Long,val favorite:Boolean=false)
+@Entity(tableName="pictures",foreignKeys=[ForeignKey(entity=Record::class,parentColumns=["id"],childColumns=["recordId"],onDelete=ForeignKey.CASCADE)])
+data class Picture(@PrimaryKey val recordId:Long,val jpeg:ByteArray)
 data class AppGroup(val pkg:String,val label:String,val total:Int,val posted:Long)
 @Dao interface HistoryDao {
     @Query("SELECT * FROM history WHERE (:pkg IS NULL OR pkg=:pkg) AND (:favorites=0 OR favorite=1) AND posted>=:since AND (:q='' OR instr(lower(title),lower(:q))>0 OR instr(lower(body),lower(:q))>0 OR instr(lower(label),lower(:q))>0) ORDER BY id DESC LIMIT :limit")
@@ -18,13 +20,15 @@ data class AppGroup(val pkg:String,val label:String,val total:Int,val posted:Lon
     @Query("SELECT * FROM history WHERE nkey=:key ORDER BY id DESC LIMIT 1") suspend fun latest(key:String):Record?
     @Insert suspend fun insert(r:Record):Long
     @Insert suspend fun insertAll(r:List<Record>)
+    @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun picture(p:Picture)
+    @Query("SELECT jpeg FROM pictures WHERE recordId=:id") fun pictureFor(id:Long):Flow<ByteArray?>
     @Query("UPDATE history SET favorite=:favorite WHERE id=:id") suspend fun favorite(id:Long,favorite:Boolean)
     @Query("DELETE FROM history WHERE id=:id") suspend fun delete(id:Long)
     @Query("DELETE FROM history WHERE (:pkg IS NULL OR pkg=:pkg)") suspend fun clear(pkg:String?)
     @Query("DELETE FROM history WHERE posted<:cutoff AND favorite=0") suspend fun prune(cutoff:Long)
     @Query("SELECT * FROM history ORDER BY id ASC LIMIT 50001") suspend fun exportRecords():List<Record>
 }
-@Database(entities=[Record::class],version=2,exportSchema=false)
+@Database(entities=[Record::class,Picture::class],version=2,exportSchema=false)
 abstract class HistoryDatabase:RoomDatabase(){
     abstract fun history():HistoryDao
     companion object{
@@ -37,6 +41,7 @@ abstract class HistoryDatabase:RoomDatabase(){
                 db.execSQL("ALTER TABLE history_new RENAME TO history")
                 db.execSQL("CREATE INDEX index_history_pkg_id ON history(pkg,id)")
                 db.execSQL("CREATE INDEX index_history_nkey_id ON history(nkey,id)")
+                db.execSQL("CREATE TABLE pictures (recordId INTEGER NOT NULL PRIMARY KEY, jpeg BLOB NOT NULL, FOREIGN KEY(recordId) REFERENCES history(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
             }
         }
         fun get(c:Context):HistoryDatabase=instance?:synchronized(this){
