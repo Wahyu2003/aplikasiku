@@ -106,6 +106,8 @@ class ModernActivity:FragmentActivity(){
         val records by vm.records.collectAsStateWithLifecycle()
         val selected by vm.selected.collectAsStateWithLifecycle()
         val detail by vm.detail.collectAsStateWithLifecycle()
+        val picture by vm.picture.collectAsStateWithLifecycle()
+        val missed by ListenerStatus.missed.collectAsStateWithLifecycle()
         val links by OriginalLinks.ids.collectAsStateWithLifecycle()
         val connected by ListenerStatus.connected.collectAsStateWithLifecycle()
         val notice by vm.notice.collectAsStateWithLifecycle()
@@ -133,6 +135,8 @@ class ModernActivity:FragmentActivity(){
                             HorizontalDivider()
                             Text(r.title.ifBlank{"Notifikasi"},style=MaterialTheme.typography.headlineSmall)
                             androidx.compose.foundation.text.selection.SelectionContainer{Text(r.body.ifBlank{"Isi tidak tersedia."})}
+                            val bitmap=remember(picture,r.id){picture?.let{android.graphics.BitmapFactory.decodeByteArray(it,0,it.size)}}
+                            bitmap?.let{Image(it.asImageBitmap(),contentDescription="Pratinjau gambar notifikasi",modifier=Modifier.fillMaxWidth())}
                         }}
                         if(permission&&r.id in links)Button(onClick={openOriginal(r.id)},modifier=Modifier.fillMaxWidth()){Text("Buka tujuan asli ↗")}
                         else Text("Tujuan asli tidak tersedia; salinan isi tetap tersimpan.",style=MaterialTheme.typography.bodySmall)
@@ -144,12 +148,13 @@ class ModernActivity:FragmentActivity(){
             }else if(tab==2){
                 LazyColumn(Modifier.padding(padding).fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=12.dp)){
                     item{Text("Pencatatan",style=MaterialTheme.typography.titleLarge);Text(if(!permission)"Izin belum diberikan" else if(!connected)"Layanan belum tersambung" else if(p.paused)"Pencatatan dijeda" else "Layanan tersambung");Button(onClick={startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}){Text("Kelola akses notifikasi")}}
+                    item{if(missed>0)Text("Ada $missed kejadian gagal dicatat pada sesi ini.",color=MaterialTheme.colorScheme.error)}
                     item{Toggle("Jeda pencatatan",p.paused,vm::paused);Toggle("Catat notifikasi ongoing",p.ongoing,vm::ongoing)}
                     item{Text("Aplikasi yang dikecualikan",style=MaterialTheme.typography.titleMedium);Text("Pilih aplikasi yang sudah tercatat atau masukkan nama paket.");var manual by rememberSaveable{mutableStateOf("")};OutlinedTextField(manual,{manual=it},label={Text("Nama paket")},singleLine=true);TextButton(onClick={if(manual.isNotBlank()){vm.block(manual.trim(),true);manual=""}}){Text("Kecualikan")}}
                     items((groups.map{it.pkg}+p.blocked).distinct(),key={it}){pkg->Toggle(groups.find{it.pkg==pkg}?.label?:pkg,pkg in p.blocked){vm.block(pkg,it)}}
                     item{HorizontalDivider();Text("Retensi otomatis (favorit dipertahankan)");Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(0,7,30,90).forEach{days->FilterChip(p.days==days,{vm.days(days)},{Text(if(days==0)"Selamanya" else "$days h")})}}}
                     item{Text("Tema");Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("system" to "Sistem","light" to "Terang","dark" to "Gelap").forEach{(key,label)->FilterChip(p.theme==key,{vm.theme(key)},{Text(label)})}}}
-                    item{Toggle("Kunci biometrik / PIN",p.locked){v->authenticate{unlocked=true;vm.lock(v)}};Text("Tampilan dilindungi dari tangkapan layar. Cadangan tidak dienkripsi.",style=MaterialTheme.typography.bodySmall)}
+                    item{Toggle("Kunci biometrik / PIN",p.locked){v->authenticate{unlocked=true;vm.lock(v)}};Text("Tampilan dilindungi dari tangkapan layar. Cadangan teks tidak dienkripsi; gambar tidak disertakan.",style=MaterialTheme.typography.bodySmall)}
                     item{OutlinedButton(onClick={confirm="Ekspor teks pribadi tanpa enkripsi?" to {exportFile.launch("riwayat-notifikasi.json")}}){Text("Ekspor JSON")};OutlinedButton(onClick={confirm="Impor menambahkan salinan baru; duplikasi mungkin terjadi. Lanjutkan?" to {importFile.launch(arrayOf("application/json","text/plain"))}}){Text("Impor JSON")}}
                     item{OutlinedButton(onClick={confirm="Hapus seluruh riwayat, termasuk favorit?" to {vm.clear(null)}}){Text("Hapus seluruh riwayat")}}
                 }
