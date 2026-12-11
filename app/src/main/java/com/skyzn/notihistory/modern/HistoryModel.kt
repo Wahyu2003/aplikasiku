@@ -49,7 +49,7 @@ class HistoryModel(app:Application):AndroidViewModel(app){
             getApplication<Application>().contentResolver.openOutputStream(uri,"wt")!!.bufferedWriter().use{it.write(output)}
         };notice.value="Ekspor selesai. File berisi teks pribadi tanpa enkripsi."
     }
-    fun import(uri:Uri)=job{
+    fun importBackup(uri:Uri)=job{
         withContext(Dispatchers.IO){
             val resolver=getApplication<Application>().contentResolver
             val bytes=resolver.openInputStream(uri)!!.use{input->
