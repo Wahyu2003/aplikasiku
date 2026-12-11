@@ -25,6 +25,8 @@ class HistoryModel(app:Application):AndroidViewModel(app){
     val records=filter.flatMapLatest{dao.records(it.pkg,it.favorites,it.since,it.q,it.limit)}.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),emptyList())
     @OptIn(ExperimentalCoroutinesApi::class)
     val detail=selected.flatMapLatest{if(it==null)flowOf(null) else dao.detail(it)}.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),null)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val picture=selected.flatMapLatest{if(it==null)flowOf(null) else dao.pictureFor(it)}.stateIn(viewModelScope,SharingStarted.WhileSubscribed(5000),null)
     fun change(f:Filter){filter.value=f}
     private fun job(block:suspend ()->Unit){viewModelScope.launch{
         try{block()}catch(e:CancellationException){throw e}catch(_:Exception){notice.value="Operasi gagal. Data tidak dapat diproses."}
