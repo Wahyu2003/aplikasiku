@@ -29,25 +29,31 @@ final class HistoryDb extends SQLiteOpenHelper {
         long id,time; String pkg,label,title,body;
         Entry(Cursor c){id=c.getLong(0);pkg=c.getString(1);label=c.getString(2);title=c.getString(3);body=c.getString(4);time=c.getLong(5);}
     }
-    synchronized boolean save(String pkg,String label,String key,String title,String body,long time) {
+    synchronized long save(String pkg,String label,String key,String title,String body,long time) {
         SQLiteDatabase db=getWritableDatabase();
-        try(Cursor c=db.rawQuery("SELECT title,body,posted FROM history WHERE nkey=? ORDER BY id DESC LIMIT 1",new String[]{key})){
-            if(c.moveToFirst() && title.equals(c.getString(0)) && body.equals(c.getString(1)) && time==c.getLong(2)) return false;
+        try(Cursor c=db.rawQuery("SELECT title,body,posted,id FROM history WHERE nkey=? ORDER BY id DESC LIMIT 1",new String[]{key})){
+            if(c.moveToFirst() && title.equals(c.getString(0)) && body.equals(c.getString(1)) && time==c.getLong(2)) return c.getLong(3);
         }
         ContentValues v=new ContentValues();v.put("pkg",pkg);v.put("label",label);v.put("nkey",key);
         v.put("title",title);v.put("body",body);v.put("posted",time);
-        return db.insert("history",null,v)!=-1;
+        return db.insert("history",null,v);
+    }
+    synchronized long matchingLatest(String key,String title,String body,long time) {
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,title,body,posted FROM history WHERE nkey=? ORDER BY id DESC LIMIT 1",new String[]{key})){
+            if(c.moveToFirst() && title.equals(c.getString(1)) && body.equals(c.getString(2)) && time==c.getLong(3)) return c.getLong(0);
+        }
+        return -1;
     }
     synchronized List<Group> groups() {
         List<Group> out=new ArrayList<>();
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT pkg, label, COUNT(*), MAX(posted) FROM history GROUP BY pkg ORDER BY MAX(posted) DESC",null)){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT h.pkg,h.label,g.total,h.posted FROM history h JOIN (SELECT pkg,COUNT(*) AS total,MAX(id) AS newest FROM history GROUP BY pkg) g ON h.id=g.newest ORDER BY h.id DESC",null)){
             while(c.moveToNext())out.add(new Group(c.getString(0),c.getString(1),c.getInt(2),c.getLong(3)));
         }
         return out;
     }
     synchronized List<Entry> entries(String pkg,int limit) {
         List<Entry> out=new ArrayList<>();
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,pkg,label,title,body,posted FROM history WHERE pkg=? ORDER BY posted DESC,id DESC LIMIT ?",new String[]{pkg,Integer.toString(limit)})){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,pkg,label,title,body,posted FROM history WHERE pkg=? ORDER BY id DESC LIMIT ?",new String[]{pkg,Integer.toString(limit)})){
             while(c.moveToNext())out.add(new Entry(c));
         }
         return out;
