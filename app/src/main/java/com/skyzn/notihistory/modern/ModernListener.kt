@@ -9,16 +9,16 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 
-object ListenerStatus{val connected=MutableStateFlow(false)}
+object ListenerStatus{val connected=MutableStateFlow(false);val missed=MutableStateFlow(0)}
 open class ModernListener:NotificationListenerService(){
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
-    private data class Event(val key:String,val pkg:String,val title:String,val body:String,val time:Long,val ongoing:Boolean,val action:PendingIntent?,val fresh:Boolean)
-    private val queue=Channel<Event>(Channel.UNLIMITED)
+    private data class Event(val key:String,val pkg:String,val title:String,val body:String,val time:Long,val ongoing:Boolean,val action:PendingIntent?,val fresh:Boolean,val picture:android.graphics.Bitmap?)
+    private val queue=Channel<Event>(256)
     override fun onCreate(){
         super.onCreate()
         scope.launch{
             for(e in queue){
-                try{process(e)}catch(ex:CancellationException){throw ex}catch(_:Exception){/* No notification content in logs. */}
+                try{process(e)}catch(ex:CancellationException){throw ex}catch(_:Exception){ListenerStatus.missed.value+=1 /* No notification content in logs. */}
             }
         }
     }
@@ -46,7 +46,8 @@ open class ModernListener:NotificationListenerService(){
             }
         }.getOrDefault("") else ""
         val body=messages.ifEmpty{plain}.ifEmpty{e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n").orEmpty()}.take(32768)
-        queue.trySend(Event(s.key,s.packageName,title,body,s.postTime,n.flags and Notification.FLAG_ONGOING_EVENT != 0,n.contentIntent,fresh))
+        val picture=runCatching{e.getParcelable<android.graphics.Bitmap>(Notification.EXTRA_PICTURE)}.getOrNull()
+        if(queue.trySend(Event(s.key,s.packageName,title,body,s.postTime,n.flags and Notification.FLAG_ONGOING_EVENT != 0,n.contentIntent,fresh,picture)).isFailure)ListenerStatus.missed.value+=1
     }
     private suspend fun process(e:Event){
         val settings=SettingsStore(this).current()
@@ -56,7 +57,16 @@ open class ModernListener:NotificationListenerService(){
         val match=previous?.takeIf{it.title==e.title&&it.body==e.body&&it.posted==e.time}
         val id=match?.id?:if(e.fresh){
             val label=runCatching{packageManager.getApplicationLabel(packageManager.getApplicationInfo(e.pkg,0)).toString()}.getOrDefault(e.pkg)
-            dao.insert(Record(pkg=e.pkg,label=label,nkey=e.key,title=e.title,body=e.body,posted=e.time))
+            val id=dao.insert(Record(pkg=e.pkg,label=label,nkey=e.key,title=e.title,body=e.body,posted=e.time))
+            e.picture?.let{bitmap->
+                runCatching{
+                    val ratio=minOf(1f,384f/maxOf(bitmap.width,bitmap.height))
+                    val small=android.graphics.Bitmap.createScaledBitmap(bitmap,maxOf(1,(bitmap.width*ratio).toInt()),maxOf(1,(bitmap.height*ratio).toInt()),true)
+                    val out=java.io.ByteArrayOutputStream()
+                    if(small.compress(android.graphics.Bitmap.CompressFormat.JPEG,70,out)&&out.size()<=65536)out.toByteArray() else null
+                }.getOrNull()?.let{dao.picture(Picture(id,it))}
+            }
+            id
         }else -1
         if(ListenerStatus.connected.value)OriginalLinks.remember(id,e.key,e.pkg,e.action)
     }
