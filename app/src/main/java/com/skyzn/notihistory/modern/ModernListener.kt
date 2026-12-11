@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 object ListenerStatus{val connected=MutableStateFlow(false);val missed=MutableStateFlow(0)}
 open class ModernListener:NotificationListenerService(){
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
-    private data class Event(val key:String,val pkg:String,val title:String,val body:String,val time:Long,val ongoing:Boolean,val action:PendingIntent?,val fresh:Boolean,val picture:android.graphics.Bitmap?)
+    private data class Event(val key:String,val pkg:String,val title:String,val body:String,val time:Long,val captured:Long,val ongoing:Boolean,val action:PendingIntent?,val fresh:Boolean,val picture:android.graphics.Bitmap?)
     private val queue=Channel<Event>(256)
     override fun onCreate(){
         super.onCreate()
@@ -47,7 +47,7 @@ open class ModernListener:NotificationListenerService(){
         }.getOrDefault("") else ""
         val body=messages.ifEmpty{plain}.ifEmpty{e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n").orEmpty()}.take(32768)
         val picture=runCatching{e.getParcelable<android.graphics.Bitmap>(Notification.EXTRA_PICTURE)}.getOrNull()
-        if(queue.trySend(Event(s.key,s.packageName,title,body,s.postTime,n.flags and Notification.FLAG_ONGOING_EVENT != 0,n.contentIntent,fresh,picture)).isFailure)ListenerStatus.missed.value+=1
+        if(queue.trySend(Event(s.key,s.packageName,title,body,s.postTime,System.currentTimeMillis(),n.flags and Notification.FLAG_ONGOING_EVENT != 0,n.contentIntent,fresh,picture)).isFailure)ListenerStatus.missed.value+=1
     }
     private suspend fun process(e:Event){
         val settings=SettingsStore(this).current()
@@ -57,7 +57,7 @@ open class ModernListener:NotificationListenerService(){
         val match=previous?.takeIf{it.title==e.title&&it.body==e.body&&it.posted==e.time}
         val id=match?.id?:if(e.fresh){
             val label=runCatching{packageManager.getApplicationLabel(packageManager.getApplicationInfo(e.pkg,0)).toString()}.getOrDefault(e.pkg)
-            val id=dao.insert(Record(pkg=e.pkg,label=label,nkey=e.key,title=e.title,body=e.body,posted=e.time))
+            val id=dao.insert(Record(pkg=e.pkg,label=label,nkey=e.key,title=e.title,body=e.body,posted=e.time,captured=e.captured))
             e.picture?.let{bitmap->
                 runCatching{
                     val ratio=minOf(1f,384f/maxOf(bitmap.width,bitmap.height))
