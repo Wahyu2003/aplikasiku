@@ -55,7 +55,7 @@ class ModernActivity:FragmentActivity(){
             MaterialTheme(colorScheme=if(dark)darkColorScheme(primary=Color(0xff91d4dc)) else lightColorScheme(primary=Color(0xff17616b))){
                 Surface(Modifier.fillMaxSize()){
                     if(p==null)Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){CircularProgressIndicator()}
-                    else if(p.locked&&!unlocked)Column(Modifier.fillMaxSize().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+                    else if(p.locked&&!unlocked)Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
                         Text("Riwayat terkunci",style=MaterialTheme.typography.headlineSmall)
                         Button(onClick={authenticate{unlocked=true}}){Text("Buka kunci")}
                     }else Screen(p)
@@ -111,7 +111,8 @@ class ModernActivity:FragmentActivity(){
         val f by vm.filter.collectAsStateWithLifecycle()
         val groups by vm.groups.collectAsStateWithLifecycle()
         val installed=remember{runCatching{packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0).associate{it.activityInfo.packageName to it.loadLabel(packageManager).toString()}.filterKeys{it!=packageName}}.getOrDefault(emptyMap())}
-        val records by vm.records.collectAsStateWithLifecycle()
+        val result by vm.records.collectAsStateWithLifecycle()
+        val records=if(result.first==f)result.second else emptyList()
         val selected by vm.selected.collectAsStateWithLifecycle()
         val detail by vm.detail.collectAsStateWithLifecycle()
         val picture by vm.picture.collectAsStateWithLifecycle()
@@ -139,7 +140,7 @@ class ModernActivity:FragmentActivity(){
                     else{
                         ElevatedCard{Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                             Text(r.label,color=MaterialTheme.colorScheme.primary)
-                            Text(fmt(r.posted),style=MaterialTheme.typography.bodySmall)
+                            Text(fmt(r.captured),style=MaterialTheme.typography.bodySmall)
                             HorizontalDivider()
                             Text(r.title.ifBlank{"Notifikasi"},style=MaterialTheme.typography.headlineSmall)
                             androidx.compose.foundation.text.selection.SelectionContainer{Text(r.body.ifBlank{"Isi tidak tersedia."})}
@@ -154,7 +155,7 @@ class ModernActivity:FragmentActivity(){
                     }
                 }
             }else if(tab==2){
-                LazyColumn(Modifier.padding(padding).fillMaxSize().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=12.dp)){
+                LazyColumn(Modifier.padding(padding).fillMaxSize().imePadding().padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp),contentPadding=PaddingValues(vertical=12.dp)){
                     item{Text("Pencatatan",style=MaterialTheme.typography.titleLarge);Text(if(!permission)"Izin belum diberikan" else if(!connected)"Layanan belum tersambung" else if(p.paused)"Pencatatan dijeda" else "Layanan tersambung");Button(onClick={startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))}){Text("Kelola akses notifikasi")}}
                     item{if(missed>0)Text("Ada $missed kejadian gagal dicatat pada sesi ini.",color=MaterialTheme.colorScheme.error)}
                     item{Toggle("Jeda pencatatan",p.paused,vm::paused);Toggle("Catat notifikasi ongoing",p.ongoing,vm::ongoing)}
@@ -178,7 +179,7 @@ class ModernActivity:FragmentActivity(){
                         LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=16.dp)){
                             if(groups.isEmpty())item{Text("Belum ada riwayat.")}
                             items(groups,key={it.pkg}){g->ElevatedCard(onClick={vm.change(Filter(pkg=g.pkg))},modifier=Modifier.fillMaxWidth()){Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){
-                                AppIcon(g.pkg);Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(g.label,style=MaterialTheme.typography.titleMedium);Text("${g.total} notifikasi · ${fmt(g.posted)}",style=MaterialTheme.typography.bodySmall)};Text("›")
+                                AppIcon(g.pkg);Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)){Text(g.label,style=MaterialTheme.typography.titleMedium);Text("${g.total} notifikasi · ${fmt(g.captured)}",style=MaterialTheme.typography.bodySmall)};Text("›")
                             }}}
                         }
                     }else{
@@ -198,7 +199,8 @@ class ModernActivity:FragmentActivity(){
                                 Text(r.body.ifBlank{"Isi tidak tersedia"},maxLines=3,overflow=TextOverflow.Ellipsis)
                                 if(permission&&r.id in links)TextButton(onClick={openOriginal(r.id)}){Text("Buka tujuan asli ↗")}
                             }}}
-                            if(records.size>=f.limit)item{OutlinedButton(onClick={vm.change(f.copy(limit=f.limit+100))}){Text("Muat lebih banyak")}}
+                            if(records.size>=f.limit && f.limit<1000)item{OutlinedButton(onClick={vm.change(f.copy(limit=f.limit+100))}){Text("Muat lebih banyak")}}
+                            if(records.size>=1000)item{Text("Gunakan pencarian atau filter tanggal untuk riwayat lebih lama.")}
                             if(f.pkg!=null)item{TextButton(onClick={confirm="Hapus semua riwayat aplikasi ini?" to {vm.clear(f.pkg)}}){Text("Hapus riwayat aplikasi")}}
                         }
                     }
