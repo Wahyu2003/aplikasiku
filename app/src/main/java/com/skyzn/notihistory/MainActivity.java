@@ -1,6 +1,8 @@
 package com.skyzn.notihistory;
 
 import android.app.Activity;
+import android.app.ActivityOptions;
+import android.app.PendingIntent;
 import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
@@ -31,7 +33,7 @@ public final class MainActivity extends Activity {
     private int limit=100;
     private boolean registered=false;
     private final BroadcastReceiver receiver=new BroadcastReceiver(){
-        @Override public void onReceive(Context c,Intent i){if(selected<0)render(true);}
+        @Override public void onReceive(Context c,Intent i){render(true);}
     };
 
     @Override public void onCreate(Bundle state){
@@ -121,6 +123,7 @@ public final class MainActivity extends Activity {
         add(content,status,0);
         List<HistoryDb.Group> groups=db.groups();
         add(content,text("Aplikasi  •  "+groups.size(),18,INK,true),24);
+        add(content,text("Diurutkan berdasarkan notifikasi terbaru",13,MUTED,false),6);
         if(groups.isEmpty()){
             LinearLayout empty=card();
             add(empty,text("Belum ada riwayat",17,INK,true),0);
@@ -155,7 +158,9 @@ public final class MainActivity extends Activity {
             TextView preview=text(e.body.isEmpty()?"Isi tidak tersedia":e.body,14,MUTED,false);
             preview.setMaxLines(3);preview.setEllipsize(android.text.TextUtils.TruncateAt.END);
             add(item,preview,5);add(item,text("Lihat detail  ›",13,ACCENT,true),10);
-            clickable(item,()->{selected=e.id;render(false);});add(content,item,10);
+            clickable(item,()->{selected=e.id;render(false);});
+            if(allowed() && OriginalActions.get(e.id)!=null)button(item,"Buka tujuan asli ↗",()->openOriginal(e.id),false);
+            add(content,item,10);
         }
         if(entries.size()>limit)button(content,"Muat lebih banyak",()->{limit+=100;render(true);},true);
         if(shown>0)button(content,"Hapus riwayat aplikasi ini",()->confirmClear(pkg),false);
@@ -169,14 +174,39 @@ public final class MainActivity extends Activity {
         TextView title=text(e.title.isEmpty()?"Notifikasi":e.title,22,INK,true);title.setTextIsSelectable(true);add(item,title,20);
         TextView body=text(e.body.isEmpty()?"Isi tidak tersedia atau disembunyikan oleh aplikasi asal / Android.":e.body,16,INK,false);
         body.setTextIsSelectable(true);add(item,body,12);add(content,item,0);
+        if(allowed() && OriginalActions.get(e.id)!=null){
+            button(content,"Buka tujuan asli ↗",()->openOriginal(e.id),true);
+            add(content,text("Menggunakan tindakan klik dari notifikasi asli, jika masih berlaku.",13,MUTED,false),8);
+        }else{
+            add(content,text("Tujuan asli tidak tersedia. Salinan isi notifikasi tetap dapat dibaca.",14,MUTED,false),12);
+        }
         button(content,"Hapus notifikasi ini",()->new AlertDialog.Builder(this).setTitle("Hapus notifikasi?")
             .setMessage("Salinan lokal ini akan dihapus.").setNegativeButton("Batal",null)
-            .setPositiveButton("Hapus",(d,w)->{db.deleteEntry(e.id);selected=-1;render(false);}).show(),false);
+            .setPositiveButton("Hapus",(d,w)->{db.deleteEntry(e.id);OriginalActions.remove(e.id);selected=-1;render(false);}).show(),false);
         add(content,text("Ini adalah salinan riwayat, bukan notifikasi aktif. Isi yang sudah disimpan tetap dapat dibaca setelah notifikasi asal hilang.",13,MUTED,false),18);
+    }
+    private void openOriginal(long id){
+        PendingIntent action=allowed()?OriginalActions.get(id):null;
+        if(action==null){showUnavailable();return;}
+        try{
+            if(Build.VERSION.SDK_INT>=34){
+                ActivityOptions options=ActivityOptions.makeBasic();
+                options.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+                action.send(this,0,null,null,null,null,options.toBundle());
+            }else action.send();
+        }catch(PendingIntent.CanceledException | SecurityException ex){
+            OriginalActions.remove(id);showUnavailable();
+        }
+    }
+    private void showUnavailable(){
+        render(true);
+        new AlertDialog.Builder(this).setTitle("Tujuan asli tidak tersedia")
+            .setMessage("Aplikasi asal atau Android tidak lagi mengizinkan tindakan ini. Isi riwayat tetap tersimpan.")
+            .setPositiveButton("OK",null).show();
     }
     private void confirmClear(String target){
         new AlertDialog.Builder(this).setTitle("Hapus riwayat?")
             .setMessage("Riwayat yang dihapus tidak dapat dikembalikan. Notifikasi baru tetap akan disimpan jika akses aktif.")
-            .setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{db.clear(target);selected=-1;render(false);}).show();
+            .setNegativeButton("Batal",null).setPositiveButton("Hapus",(d,w)->{db.clear(target);OriginalActions.clear(target);selected=-1;render(false);}).show();
     }
 }
