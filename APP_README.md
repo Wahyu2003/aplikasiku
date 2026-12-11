@@ -1,10 +1,16 @@
-# Riwayat Notifikasi
-Android native, Java, SQLite lokal. Android 8.0+.
-Aktifkan akses notifikasi melalui aplikasi. Riwayat dimulai setelah izin diberikan; notifikasi lama yang sudah hilang tidak dapat dipulihkan. Isi yang disembunyikan Android/aplikasi asal tidak dapat dibaca.
-Data hanya di perangkat; tidak ada izin internet, backup, atau akun. Hapus riwayat dari aplikasi kapan saja. Aplikasi mencatat perubahan isi notifikasi, mengabaikan notifikasi ongoing dan ringkasan grup untuk mengurangi duplikasi.
-Build: JDK 17, Gradle 8.9, Android SDK 35; jalankan gradle :app:assembleDebug. CI tersedia pada GitHub Actions.
+# Riwayat Notifikasi — 2.0 (audit candidate)
 
-## v1.1
-- Aplikasi dan riwayat diurutkan berdasarkan urutan kejadian terbaru yang tercatat (ID SQLite menurun), termasuk pembaruan isi.
-- Tombol Buka tujuan asli menjalankan contentIntent notifikasi tanpa mengubah data atau menebak alamat. Token disimpan sementara di memori (maksimal 1000); jika proses berhenti, token hanya dapat dipulihkan dari notifikasi aktif yang cocok dengan riwayat. Token lama dinonaktifkan ketika key/token dipakai lagi, izin dicabut, atau tindakan dibatalkan. Android/aplikasi asal dapat membatasi atau mengubah tujuan; riwayat teks tetap tersedia. Tidak ada fallback ke halaman utama aplikasi.
-- Uji manual: kirim pesan dari dua chat berbeda, buka detail serta tujuan asli tiap pesan, hapus notifikasi, cek ketersediaan token, kirim pembaruan untuk aplikasi lama dan pastikan pindah ke atas, cabut izin dan ulangi. Belum diuji pada perangkat fisik.
+Aplikasi Android offline berbasis Kotlin, Jetpack Compose Material 3, Room, DataStore, coroutines, StateFlow, WorkManager dan AndroidX Biometric. Android 8.0+ (minSdk 26), target/compile 35, JDK 17, Gradle 8.9. Package ID dan komponen listener dipertahankan. Riwayat Java v1.1 disimpan dalam commit fde98e8; migrasi database 1→2 menyalin data dan ID lama, bukan reset database.
+
+## Penggunaan
+Aktifkan akses notifikasi dari pengaturan aplikasi. Menu Aplikasi adalah tampilan awal; Riwayat menampilkan semua aplikasi, filter tanggal, pencarian dan favorit. Tap kartu untuk detail, tombol Buka tujuan asli untuk menjalankan PendingIntent dari notifikasi yang sama jika masih tersedia. Pengaturan: jeda, kecualikan paket, ongoing, tema, kunci biometrik/PIN, retensi, ekspor/impor JSON.
+
+## Batasan
+- Android/app asal bisa membatasi isi sensitif, pengambilan gambar, dan tujuan asli. Tidak ada rekonstruksi tujuan dari teks atau fallback ke halaman utama. Token hanya di memori (1000), dapat hilang setelah proses dihentikan/restart; token aktif yang cocok dapat disambungkan kembali. Pembaruan token menonaktifkan token lama.
+- Tidak merekam notifikasi sebelum akses diberikan atau saat layanan terputus; ringkasan grup tidak dicatat. Ongoing default mati. Maksimum 256 event menunggu pemrosesan; kegagalan dilaporkan per sesi. Isi percakapan disimpan sebagai snapshot, bukan dekomposisi tiap pesan.
+- Pratinjau gambar hanya bitmap EXTRA_PICTURE yang tersedia, dibatasi 384px dan 64KiB. Cadangan hanya teks (maksimum 50.000 entri/20 MiB), tidak terenkripsi, tidak memulihkan token dan dapat menambah duplikat. Pemilih file Android dapat menawarkan penyedia cloud; aplikasi tidak mengunggah sendiri.
+- Kunci biometrik/PIN melindungi layar, bukan enkripsi database terpisah. Data privat dalam sandbox Android; backup otomatis dinonaktifkan. Tangkapan layar diblokir. Hapus otomatis bersifat best-effort WorkManager dan favorit dikecualikan.
+- Nama/ikon aplikasi dapat dibatasi package visibility. Perangkat dengan penghemat baterai agresif perlu uji nyata.
+
+## Build dan pengujian
+Buka root proyek di Android Studio atau gunakan Gradle 8.9: gradle :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest. Pengujian perangkat: gradle :app:connectedDebugAndroidTest. GitHub Actions menyediakan APK debug setelah build lolos. Lihat AUDIT_READINESS.md untuk matriks verifikasi. Jangan menganggap implementasi atau keberadaan test sebagai kelulusan.
