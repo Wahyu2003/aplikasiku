@@ -6,15 +6,15 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName="history",indices=[Index(value=["pkg","id"]),Index(value=["nkey","id"])])
-data class Record(@PrimaryKey(autoGenerate=true) val id:Long=0,val pkg:String,val label:String,val nkey:String,val title:String,val body:String,val posted:Long,val favorite:Boolean=false)
+@Entity(tableName="history",indices=[Index(value=["pkg","captured","id"]),Index(value=["captured","id"]),Index(value=["nkey","id"])])
+data class Record(@PrimaryKey(autoGenerate=true) val id:Long=0,val pkg:String,val label:String,val nkey:String,val title:String,val body:String,val posted:Long,val captured:Long=posted,val favorite:Boolean=false)
 @Entity(tableName="pictures",foreignKeys=[ForeignKey(entity=Record::class,parentColumns=["id"],childColumns=["recordId"],onDelete=ForeignKey.CASCADE)])
 data class Picture(@PrimaryKey val recordId:Long,val jpeg:ByteArray)
 data class AppGroup(val pkg:String,val label:String,val total:Int,val posted:Long)
 @Dao interface HistoryDao {
-    @Query("SELECT * FROM history WHERE (:pkg IS NULL OR pkg=:pkg) AND (:favorites=0 OR favorite=1) AND posted>=:since AND (:q='' OR instr(lower(title),lower(:q))>0 OR instr(lower(body),lower(:q))>0 OR instr(lower(label),lower(:q))>0) ORDER BY id DESC LIMIT :limit")
-    fun records(pkg:String?,favorites:Boolean,since:Long,q:String,limit:Int):Flow<List<Record>>
-    @Query("SELECT h.pkg,h.label,g.total,h.posted FROM history h JOIN (SELECT pkg,COUNT(*) AS total,MAX(id) AS newest FROM history GROUP BY pkg) g ON h.id=g.newest ORDER BY h.id DESC")
+    @Query("SELECT * FROM history WHERE (:pkg IS NULL OR pkg=:pkg) AND (:favorites=0 OR favorite=1) AND posted>=:since AND posted<:until AND (:q='' OR instr(lower(title),lower(:q))>0 OR instr(lower(body),lower(:q))>0 OR instr(lower(label),lower(:q))>0) ORDER BY captured DESC,id DESC LIMIT :limit")
+    fun records(pkg:String?,favorites:Boolean,since:Long,until:Long,q:String,limit:Int):Flow<List<Record>>
+    @Query("SELECT h.pkg,h.label,g.total,h.posted FROM (SELECT pkg,COUNT(*) AS total FROM history GROUP BY pkg) g JOIN history h ON h.id=(SELECT id FROM history WHERE pkg=g.pkg ORDER BY captured DESC,id DESC LIMIT 1) ORDER BY h.captured DESC,h.id DESC")
     fun groups():Flow<List<AppGroup>>
     @Query("SELECT * FROM history WHERE id=:id") fun detail(id:Long):Flow<Record?>
     @Query("SELECT * FROM history WHERE nkey=:key ORDER BY id DESC LIMIT 1") suspend fun latest(key:String):Record?
@@ -35,11 +35,12 @@ abstract class HistoryDatabase:RoomDatabase(){
         @Volatile private var instance:HistoryDatabase?=null
         val migration=object:Migration(1,2){
             override fun migrate(db:SupportSQLiteDatabase){
-                db.execSQL("CREATE TABLE history_new (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, pkg TEXT NOT NULL, label TEXT NOT NULL, nkey TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, posted INTEGER NOT NULL, favorite INTEGER NOT NULL)")
-                db.execSQL("INSERT INTO history_new(id,pkg,label,nkey,title,body,posted,favorite) SELECT id,pkg,label,nkey,title,body,posted,0 FROM history")
+                db.execSQL("CREATE TABLE history_new (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, pkg TEXT NOT NULL, label TEXT NOT NULL, nkey TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, posted INTEGER NOT NULL, captured INTEGER NOT NULL, favorite INTEGER NOT NULL)")
+                db.execSQL("INSERT INTO history_new(id,pkg,label,nkey,title,body,posted,captured,favorite) SELECT id,pkg,label,nkey,title,body,posted,posted,0 FROM history")
                 db.execSQL("DROP TABLE history")
                 db.execSQL("ALTER TABLE history_new RENAME TO history")
-                db.execSQL("CREATE INDEX index_history_pkg_id ON history(pkg,id)")
+                db.execSQL("CREATE INDEX index_history_pkg_captured_id ON history(pkg,captured,id)")
+                db.execSQL("CREATE INDEX index_history_captured_id ON history(captured,id)")
                 db.execSQL("CREATE INDEX index_history_nkey_id ON history(nkey,id)")
                 db.execSQL("CREATE TABLE pictures (recordId INTEGER NOT NULL PRIMARY KEY, jpeg BLOB NOT NULL, FOREIGN KEY(recordId) REFERENCES history(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
             }
