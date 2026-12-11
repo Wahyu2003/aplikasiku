@@ -66,8 +66,8 @@ class ModernActivity:FragmentActivity(){
     override fun onResume(){super.onResume();permission=hasAccess()}
     override fun onStop(){unlocked=false;super.onStop()}
     private fun hasAccess():Boolean{
-        val component=ComponentName(this,ModernListener::class.java)
-        if(Build.VERSION.SDK_INT>=27)return getSystemService(NotificationManager::class.java).isNotificationListenerAccessGranted(component)
+        val component=ComponentName(this,com.skyzn.notihistory.HistoryListener::class.java)
+        if(Build.VERSION.SDK_INT>=27)return (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).isNotificationListenerAccessGranted(component)
         return Settings.Secure.getString(contentResolver,"enabled_notification_listeners").orEmpty().split(":").any{ComponentName.unflattenFromString(it)==component}
     }
     private fun authenticate(success:()->Unit){
@@ -93,7 +93,7 @@ class ModernActivity:FragmentActivity(){
     private fun copy(r:Record){
         val clip=ClipData.newPlainText("Notifikasi",listOf(r.title,r.body).joinToString("\n"))
         if(Build.VERSION.SDK_INT>=33)clip.description.extras=android.os.PersistableBundle().apply{putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE,true)}
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip);vm.notice.value="Isi disalin."
+        (getSystemService(CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip);vm.notice.value="Isi disalin."
     }
     private fun dayStart(offset:Int):Long=Calendar.getInstance().apply{set(Calendar.HOUR_OF_DAY,0);set(Calendar.MINUTE,0);set(Calendar.SECOND,0);set(Calendar.MILLISECOND,0);add(Calendar.DAY_OF_YEAR,offset)}.timeInMillis
     private fun fmt(time:Long)=DateFormat.getDateTimeInstance(DateFormat.MEDIUM,DateFormat.SHORT).format(Date(time))
