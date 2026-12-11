@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 object ListenerStatus{val connected=MutableStateFlow(false);val missed=MutableStateFlow(0)}
 open class ModernListener:NotificationListenerService(){
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
-    private data class Event(val key:String,val pkg:String,val title:String,val body:String,val time:Long,val captured:Long,val ongoing:Boolean,val action:PendingIntent?,val fresh:Boolean,val picture:android.graphics.Bitmap?)
+    private data class Event(val key:String,val pkg:String,val title:String,val body:String,val time:Long,val captured:Long,val ongoing:Boolean,val ticket:OriginalLinks.Ticket,val fresh:Boolean,val picture:android.graphics.Bitmap?)
     private val queue=Channel<Event>(256)
     override fun onCreate(){
         super.onCreate()
@@ -47,11 +47,11 @@ open class ModernListener:NotificationListenerService(){
         }.getOrDefault("") else ""
         val body=messages.ifEmpty{plain}.ifEmpty{e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString("\n").orEmpty()}.take(32768)
         val picture=runCatching{e.getParcelable<android.graphics.Bitmap>(Notification.EXTRA_PICTURE)}.getOrNull()
-        if(queue.trySend(Event(s.key,s.packageName,title,body,s.postTime,System.currentTimeMillis(),n.flags and Notification.FLAG_ONGOING_EVENT != 0,n.contentIntent,fresh,picture)).isFailure)ListenerStatus.missed.value+=1
+        if(queue.trySend(Event(s.key,s.packageName,title,body,s.postTime,System.currentTimeMillis(),n.flags and Notification.FLAG_ONGOING_EVENT != 0,OriginalLinks.prepare(s.key,s.packageName,n.contentIntent),fresh,picture)).isFailure)ListenerStatus.missed.value+=1
     }
     private suspend fun process(e:Event){
         val settings=SettingsStore(this).current()
-        if(settings.paused||e.pkg in settings.blocked||(e.ongoing&&!settings.ongoing)){OriginalLinks.remember(-1,e.key,e.pkg,e.action);return}
+        if(settings.paused||e.pkg in settings.blocked||(e.ongoing&&!settings.ongoing)){return}
         val dao=HistoryDatabase.get(this).history()
         val previous=dao.latest(e.key)
         val match=previous?.takeIf{it.title==e.title&&it.body==e.body&&it.posted==e.time}
@@ -68,7 +68,7 @@ open class ModernListener:NotificationListenerService(){
             }
             id
         }else -1
-        if(ListenerStatus.connected.value)OriginalLinks.remember(id,e.key,e.pkg,e.action)
+        if(ListenerStatus.connected.value)OriginalLinks.remember(id,e.ticket)
     }
     override fun onDestroy(){ListenerStatus.connected.value=false;queue.close();scope.cancel();OriginalLinks.clear();super.onDestroy()}
 }
