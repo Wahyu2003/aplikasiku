@@ -10,11 +10,11 @@ import kotlinx.coroutines.flow.Flow
 data class Record(@PrimaryKey(autoGenerate=true) val id:Long=0,val pkg:String,val label:String,val nkey:String,val title:String,val body:String,val posted:Long,val captured:Long=posted,val favorite:Boolean=false)
 @Entity(tableName="pictures",foreignKeys=[ForeignKey(entity=Record::class,parentColumns=["id"],childColumns=["recordId"],onDelete=ForeignKey.CASCADE)])
 data class Picture(@PrimaryKey val recordId:Long,val jpeg:ByteArray)
-data class AppGroup(val pkg:String,val label:String,val total:Int,val posted:Long)
+data class AppGroup(val pkg:String,val label:String,val total:Int,val posted:Long,val captured:Long)
 @Dao interface HistoryDao {
-    @Query("SELECT * FROM history WHERE (:pkg IS NULL OR pkg=:pkg) AND (:favorites=0 OR favorite=1) AND posted>=:since AND posted<:until AND (:q='' OR instr(lower(title),lower(:q))>0 OR instr(lower(body),lower(:q))>0 OR instr(lower(label),lower(:q))>0) ORDER BY captured DESC,id DESC LIMIT :limit")
+    @Query("SELECT * FROM history WHERE (:pkg IS NULL OR pkg=:pkg) AND (:favorites=0 OR favorite=1) AND captured>=:since AND captured<:until AND (:q='' OR instr(lower(title),lower(:q))>0 OR instr(lower(body),lower(:q))>0 OR instr(lower(label),lower(:q))>0) ORDER BY captured DESC,id DESC LIMIT :limit")
     fun records(pkg:String?,favorites:Boolean,since:Long,until:Long,q:String,limit:Int):Flow<List<Record>>
-    @Query("SELECT h.pkg,h.label,g.total,h.posted FROM (SELECT pkg,COUNT(*) AS total FROM history GROUP BY pkg) g JOIN history h ON h.id=(SELECT id FROM history WHERE pkg=g.pkg ORDER BY captured DESC,id DESC LIMIT 1) ORDER BY h.captured DESC,h.id DESC")
+    @Query("SELECT h.pkg,h.label,g.total,h.posted,h.captured FROM (SELECT pkg,COUNT(*) AS total FROM history GROUP BY pkg) g JOIN history h ON h.id=(SELECT id FROM history WHERE pkg=g.pkg ORDER BY captured DESC,id DESC LIMIT 1) ORDER BY h.captured DESC,h.id DESC")
     fun groups():Flow<List<AppGroup>>
     @Query("SELECT * FROM history WHERE id=:id") fun detail(id:Long):Flow<Record?>
     @Query("SELECT * FROM history WHERE nkey=:key ORDER BY id DESC LIMIT 1") suspend fun latest(key:String):Record?
@@ -25,7 +25,7 @@ data class AppGroup(val pkg:String,val label:String,val total:Int,val posted:Lon
     @Query("UPDATE history SET favorite=:favorite WHERE id=:id") suspend fun favorite(id:Long,favorite:Boolean)
     @Query("DELETE FROM history WHERE id=:id") suspend fun delete(id:Long)
     @Query("DELETE FROM history WHERE (:pkg IS NULL OR pkg=:pkg)") suspend fun clear(pkg:String?)
-    @Query("DELETE FROM history WHERE posted<:cutoff AND favorite=0") suspend fun prune(cutoff:Long)
+    @Query("DELETE FROM history WHERE captured<:cutoff AND favorite=0") suspend fun prune(cutoff:Long)
     @Query("SELECT * FROM history WHERE id>:afterId ORDER BY id ASC LIMIT :limit") suspend fun exportBatch(afterId:Long,limit:Int):List<Record>
 }
 @Database(entities=[Record::class,Picture::class],version=2,exportSchema=false)
