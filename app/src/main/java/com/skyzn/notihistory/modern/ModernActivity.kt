@@ -43,7 +43,7 @@ class ModernActivity:FragmentActivity(){
     private var permission by mutableStateOf(false)
     private val authenticators=BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
     private val exportFile=registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")){it?.let(vm::export)}
-    private val importFile=registerForActivityResult(ActivityResultContracts.OpenDocument()){it?.let(vm::import)}
+    private val importFile=registerForActivityResult(ActivityResultContracts.OpenDocument()){it?.let(vm::importBackup)}
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
