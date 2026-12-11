@@ -42,13 +42,28 @@ class HistoryModel(app:Application):AndroidViewModel(app){
     fun ongoing(v:Boolean)=job{store.set(SettingsStore.ONGOING,v)}
     fun export(uri:Uri)=job{
         withContext(Dispatchers.IO){
-            val entries=dao.exportRecords()
-            require(entries.size<=50000)
-            val arr=JSONArray()
-            entries.forEach{r->arr.put(JSONObject().put("pkg",r.pkg).put("label",r.label).put("title",r.title).put("body",r.body).put("posted",r.posted).put("favorite",r.favorite))}
-            val output=JSONObject().put("version",1).put("records",arr).toString()
-            require(output.toByteArray().size<=20*1024*1024)
-            getApplication<Application>().contentResolver.openOutputStream(uri,"wt")!!.bufferedWriter().use{it.write(output)}
+            val output=java.io.ByteArrayOutputStream()
+            fun append(value:String){
+                val bytes=value.toByteArray(Charsets.UTF_8)
+                require(output.size()+bytes.size<=20*1024*1024)
+                output.write(bytes)
+            }
+            append("{\"version\":1,\"records\":[")
+            var after=0L;var count=0
+            db.withTransaction{
+                while(true){
+                    val batch=dao.exportBatch(after,100)
+                    if(batch.isEmpty())break
+                    batch.forEach{r->
+                        require(count<50000)
+                        if(count++>0)append(",")
+                        append(JSONObject().put("pkg",r.pkg).put("label",r.label).put("title",r.title).put("body",r.body).put("posted",r.posted).put("captured",r.captured).put("favorite",r.favorite).toString())
+                        after=r.id
+                    }
+                }
+            }
+            append("]}")
+            getApplication<Application>().contentResolver.openOutputStream(uri,"wt")!!.use{output.writeTo(it)}
         };notice.value="Ekspor selesai. File berisi teks pribadi tanpa enkripsi."
     }
     fun importBackup(uri:Uri)=job{
@@ -64,8 +79,8 @@ class HistoryModel(app:Application):AndroidViewModel(app){
             val arr=obj.getJSONArray("records");require(arr.length()<=50000)
             val records=(0 until arr.length()).map{i->
                 val r=arr.getJSONObject(i);val pkg=r.getString("pkg");require(pkg.length in 1..255)
-                Record(pkg=pkg,label=r.getString("label").take(512),nkey="import:"+java.util.UUID.randomUUID(),title=r.getString("title").take(4096),body=r.getString("body").take(32768),posted=r.getLong("posted").coerceIn(0,System.currentTimeMillis()),favorite=r.optBoolean("favorite"))
-            }.sortedBy{it.posted}
+                Record(pkg=pkg,label=r.getString("label").take(512),nkey="import:"+java.util.UUID.randomUUID(),title=r.getString("title").take(4096),body=r.getString("body").take(32768),posted=r.getLong("posted").coerceIn(0,System.currentTimeMillis()),captured=r.optLong("captured",r.optLong("posted")).coerceIn(0,System.currentTimeMillis()),favorite=r.optBoolean("favorite"))
+            }.sortedBy{it.captured}
             db.withTransaction{records.chunked(500).forEach{dao.insertAll(it)}}
         };notice.value="Impor selesai. Tautan asli tidak dipulihkan dari cadangan."
     }
