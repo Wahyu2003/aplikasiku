@@ -1,4 +1,4 @@
-# Riwayat Notifikasi — 2.0 (audit candidate)
+# Riwayat Notifikasi — 2.1 (audit candidate)
 
 Aplikasi Android offline berbasis Kotlin, Jetpack Compose Material 3, Room, DataStore, coroutines, StateFlow, WorkManager dan AndroidX Biometric. Android 8.0+ (minSdk 26), target/compile 35, JDK 17, Gradle 8.9. Package ID dan komponen listener dipertahankan. Riwayat Java v1.1 disimpan dalam commit fde98e8; migrasi database 1→2 menyalin data dan ID lama, bukan reset database.
 
@@ -14,3 +14,6 @@ Aktifkan akses notifikasi dari pengaturan aplikasi. Menu Aplikasi adalah tampila
 
 ## Build dan pengujian
 Buka root proyek di Android Studio atau gunakan Gradle 8.9: gradle :app:assembleDebug :app:lintDebug :app:assembleDebugAndroidTest. Pengujian perangkat: gradle :app:connectedDebugAndroidTest. GitHub Actions menyediakan APK debug setelah build lolos. Lihat AUDIT_READINESS.md untuk matriks verifikasi. Jangan menganggap implementasi atau keberadaan test sebagai kelulusan.
+
+## v2.1 audit fixes
+Time filters and visible dates follow capture/update time. History uses 100-row pages. Privacy policy changes discard pending captures from previous policy generation. CI checks for INTERNET permission and runs Android instrumentation on API 30/35. Debug APKs from different CI runs may have different signing keys; use a stable private key for production and export history before any necessary reinstall. Do not assume new build passes before CI completes.
